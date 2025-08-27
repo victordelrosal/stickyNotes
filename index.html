@@ -98,6 +98,55 @@
       pointer-events: none;
     }
 
+    .color-selector {
+      position: relative;
+    }
+
+    .color-btn {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,.8);
+      cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0,0,0,.2);
+      transition: transform .1s ease;
+    }
+    .color-btn:hover { transform: scale(1.1); }
+    .color-btn:active { transform: scale(.95); }
+
+    .color-palette {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      background: white;
+      border-radius: 8px;
+      padding: 8px;
+      box-shadow: var(--shadow);
+      display: none;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      z-index: 1000;
+      border: 1px solid rgba(0,0,0,.1);
+    }
+    .color-palette.show { display: grid; }
+
+    .color-option {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform .1s ease, border-color .1s ease;
+    }
+    .color-option:hover { 
+      transform: scale(1.1); 
+      border-color: rgba(0,0,0,.3);
+    }
+    .color-option.selected { 
+      border-color: rgba(0,0,0,.6);
+      transform: scale(1.05);
+    }
+
     .note-content {
       padding: 12px 14px 16px 14px;
       min-height: calc(var(--note-min-height) - 34px);
@@ -238,6 +287,23 @@
 
     function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
+    function changeNoteColor(data, noteElement, newColor) {
+      data.color = newColor;
+      noteElement.style.setProperty('--note-bg', newColor);
+      
+      // Update the color button
+      const colorBtn = noteElement.querySelector('.color-btn');
+      if (colorBtn) colorBtn.style.backgroundColor = newColor;
+      
+      // Update selected state in palette
+      const options = noteElement.querySelectorAll('.color-option');
+      options.forEach(option => {
+        option.classList.toggle('selected', option.style.backgroundColor === newColor);
+      });
+      
+      persist();
+    }
+
     // ----- Note View -----
     function mountNote(data, focusNew=false) {
       const note = document.createElement('div');
@@ -254,7 +320,51 @@
       head.className = 'note-header';
       const grip = document.createElement('div');
       grip.className = 'note-grip';
+      
+      // Color selector
+      const colorSelector = document.createElement('div');
+      colorSelector.className = 'color-selector';
+      
+      const colorBtn = document.createElement('div');
+      colorBtn.className = 'color-btn';
+      colorBtn.style.backgroundColor = data.color;
+      colorBtn.title = 'Change color';
+      
+      const colorPalette = document.createElement('div');
+      colorPalette.className = 'color-palette';
+      
+      // Create color options
+      COLOURS.forEach(color => {
+        const option = document.createElement('div');
+        option.className = 'color-option';
+        option.style.backgroundColor = color;
+        if (color === data.color) option.classList.add('selected');
+        option.addEventListener('click', (e) => {
+          e.stopPropagation();
+          changeNoteColor(data, note, color);
+          colorPalette.classList.remove('show');
+        });
+        colorPalette.appendChild(option);
+      });
+      
+      colorSelector.appendChild(colorBtn);
+      colorSelector.appendChild(colorPalette);
+      
+      // Toggle palette on color button click
+      colorBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        colorPalette.classList.toggle('show');
+      });
+      
+      // Close palette when clicking outside
+      document.addEventListener('click', (e) => {
+        if (!colorSelector.contains(e.target)) {
+          colorPalette.classList.remove('show');
+        }
+      });
+      
       head.appendChild(grip);
+      head.appendChild(colorSelector);
 
       // Content
       const content = document.createElement('div');
@@ -287,8 +397,12 @@
         saveTimer = setTimeout(persist, 150);
       });
 
-      // Drag handling (header only)
-      head.addEventListener('pointerdown', startDrag);
+      // Drag handling (header only, but not color selector)
+      head.addEventListener('pointerdown', (ev) => {
+        // Don't start drag if clicking on color selector
+        if (ev.target.closest('.color-selector')) return;
+        startDrag(ev);
+      });
 
       function startDrag(ev) {
         ev.preventDefault();
